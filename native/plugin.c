@@ -36,7 +36,18 @@ static bool open_output(void) {
     if (!SDL_InitSubSystem(SDL_INIT_AUDIO)) return false;
     stream = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &format, fill, NULL);
     if (!stream) SDL_QuitSubSystem(SDL_INIT_AUDIO);
+    last_mix = SDL_GetTicks();
     return stream != NULL;
+}
+
+// Pausing the logical SDL device alone leaves Android's AAudio track active.
+// Destroy the stream on the app thread, outside the audio callback lock.
+static void close_output(void) {
+    if (!stream) return;
+    SDL_DestroyAudioStream(stream);
+    stream = NULL;
+    running = false;
+    SDL_QuitSubSystem(SDL_INIT_AUDIO);
 }
 
 static Slot *lookup(uint64_t id) {
@@ -67,7 +78,7 @@ static uint64_t load_clip(const char *asset) {
     }
     ok = SDL_ConvertAudioSamples(&source, wav, (int)length, &format, &converted, &size);
     SDL_free(wav);
-    if (!ok || size < STRIDE || !open_output()) {
+    if (!ok || size < STRIDE || (foreground && !open_output())) {
         SDL_free(converted);
         return 0;
     }
@@ -84,17 +95,20 @@ static void clear_slot(Slot *slot) {
 
 static int unload_clip(uint64_t id) {
     Slot *slot = id ? lookup(id) : NULL;
-    if (!slot || !SDL_LockAudioStream(stream)) return 0;
+    if (!slot || (stream && !SDL_LockAudioStream(stream))) return 0;
     sound_release(&mixer, &slot->data);
-    SDL_UnlockAudioStream(stream);
+    if (stream) SDL_UnlockAudioStream(stream);
     clear_slot(slot);
+    for (unsigned i = 0; i < CLIPS; i++)
+        if (slots[i].id) return 1;
+    close_output();
     return 1;
 }
 
 static uint64_t play(uint64_t id, unsigned group, double volume, double pitch,
                      double pan, int loop, unsigned fade) {
     Slot *slot = id ? lookup(id) : NULL;
-    if (!slot || !foreground) return 0;
+    if (!slot || !foreground || !open_output()) return 0;
     if (!SDL_LockAudioStream(stream)) return 0;
     uint64_t voice = sound_start(&mixer, &slot->data, group, (float)volume, pitch,
                                  (float)pan, loop != 0, fade);
@@ -114,13 +128,13 @@ static uint64_t play(uint64_t id, unsigned group, double volume, double pitch,
 }
 
 static int control(uint64_t id, int action, double value) {
-    if (!stream || !SDL_LockAudioStream(stream)) return 0;
+    if (stream && !SDL_LockAudioStream(stream)) return 0;
     SoundVoice *v = sound_voice(&mixer, id);
     if (v) {
         if (action == 1) sound_fade(v, (unsigned)value);
         if (action == 2) v->volume = (float)value;
     }
-    SDL_UnlockAudioStream(stream);
+    if (stream) SDL_UnlockAudioStream(stream);
     return v != NULL;
 }
 
@@ -132,43 +146,40 @@ static int group_control(unsigned group, int action, double value) {
     return 1;
 }
 
+static void idle_at(Uint64 now) {
+    if (!stream || !SDL_LockAudioStream(stream)) return;
+    Uint64 elapsed = now >= last_mix ? now - last_mix : 0;
+    bool quiet = elapsed > 250;
+    for (unsigned i = 0; quiet && i < SOUND_VOICES; i++)
+        if (mixer.voices[i].id) quiet = false;
+    SDL_UnlockAudioStream(stream);
+    if (!quiet) return;
+    if (elapsed >= 5000) close_output();
+    else if (running && SDL_PauseAudioStreamDevice(stream)) running = false;
+}
+
 static bool idle(void) {
-    if (stream && running && SDL_LockAudioStream(stream)) {
-        bool quiet = SDL_GetTicks() - last_mix > 250;
-        for (unsigned i = 0; quiet && i < SOUND_VOICES; i++)
-            if (mixer.voices[i].id) quiet = false;
-        SDL_UnlockAudioStream(stream);
-        if (quiet && SDL_PauseAudioStreamDevice(stream)) running = false;
-    }
+    idle_at(SDL_GetTicks());
     return false;
 }
 
 static void active(bool enabled) {
     foreground = enabled;
-    if (!stream) return;
     if (!enabled) {
-        SDL_PauseAudioStreamDevice(stream);
-        running = false;
-        SDL_ClearAudioStream(stream);
-        SDL_LockAudioStream(stream);
+        close_output();
         for (unsigned i = 0; i < SOUND_VOICES; i++)
             if (!mixer.voices[i].loop) mixer.voices[i].id = 0;
-        SDL_UnlockAudioStream(stream);
     } else if (!running) {
         for (unsigned i = 0; i < SOUND_VOICES; i++)
             if (mixer.voices[i].id) {
-                running = SDL_ResumeAudioStreamDevice(stream);
+                if (open_output()) running = SDL_ResumeAudioStreamDevice(stream);
                 break;
             }
     }
 }
 
 static void shutdown_engine(void) {
-    if (stream) {
-        SDL_DestroyAudioStream(stream);
-        stream = NULL;
-        SDL_QuitSubSystem(SDL_INIT_AUDIO);
-    }
+    close_output();
     for (unsigned i = 0; i < CLIPS; i++) clear_slot(&slots[i]);
     running = foreground = false;
 }

@@ -70,7 +70,10 @@ int main(int argc, char **argv) {
         uint64_t loop = play(clip, 0, 1, 1.2, 0, 1, 20);
         uint64_t click = play(clip, 1, 1, 1, 0, 0, 0);
         assert(loop && click);
+        idle_at(SDL_GetTicks() + 6000);
+        assert(stream && running);
         active(false);
+        assert(!stream && !running);
         assert(control(loop, 0, 0) && !control(click, 0, 0));
         assert(!play(clip, 1, 1, 1, 0, 0, 0));
         active(true);
@@ -79,15 +82,21 @@ int main(int argc, char **argv) {
         assert(!control(loop, 0, 0));
         SDL_Delay(300);
         idle();
-        assert(!running);
+        assert(!running && stream);
+        idle_at(SDL_GetTicks() + 6000);
+        assert(!stream);
+        assert(!control(loop, 0, 0));
         assert(play(clip, 1, 1, 1, 0, 1, 0));
+        uint64_t other = load_clip(argv[1]);
+        assert(other && unload_clip(other) && stream);
         assert(unload_clip(clip) && !unload_clip(clip));
+        assert(!stream && !running && !SDL_WasInit(SDL_INIT_AUDIO));
         assert(!play(clip, 0, 1, 1, 0, 0, 0));
         shutdown_engine();
         shutdown_engine();
         assert(!stream && !SDL_WasInit(SDL_INIT_AUDIO));
     }
     SDL_Quit();
-    puts("PASS SDL callback, WAV conversion, foreground, idle pause, stale handles and repeated shutdown");
+    puts("PASS SDL callback, WAV conversion, foreground, idle close, reopen, stale handles and repeated shutdown");
     return 0;
 }

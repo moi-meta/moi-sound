@@ -44,7 +44,7 @@ Use moi 0.51.0 or later in 0.x. The plugin uses ABI 2 and supports Windows x64, 
 - There are 64 clip slots and 32 voices. When full, loading or playing returns `#f`. An unloaded clip or a backgrounded app cannot start a voice. Invalid paths and options raise an error.
 - `group` accepts a symbol and returns the same group for each name, up to 15 named groups. `volume!` adjusts an active voice or group. `mute!` silences a group without interrupting playback. Pass `#f` as the second argument to unmute.
 - `playing?` checks a voice. `stop!` ends it immediately. `fade-out!` ramps from its current gain and stops the voice. Both fade durations range from 0 to 60,000 ms. Playback controls return a boolean indicating success.
-- `unload!` stops all voices using a clip and releases its samples. Old handles cannot affect newly allocated voices. Backgrounding discards one-shots and pauses loops. Foregrounding resumes loops. Shutdown closes the stream and releases all clips automatically.
+- `unload!` stops all voices using a clip and releases its samples. Old handles cannot affect newly allocated voices. Backgrounding discards one-shots and pauses loops. Foregrounding resumes loops. Unloading the last clip or leaving the foreground closes the output device. After a quarter second of silence, the stream pauses. After five idle seconds the device closes. Samples stay decoded, so the next voice needs only to reopen the device. Shutdown releases all clips automatically.
 
 ## Testing
 
