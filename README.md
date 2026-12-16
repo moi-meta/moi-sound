@@ -2,11 +2,19 @@
 
 Preload short WAV effects and play overlapping instances in [moi](https://github.com/moi-meta/moi). The public API deals in clips, voices and groups. The plugin uses the host’s existing SDL3 audio implementation. It adds no media player, codec bundle, extra permissions or background service.
 
+**[0.1.0](https://github.com/moi-meta/moi-sound/releases/tag/v0.1.0)** · [moi SDK](https://github.com/moi-meta/moi#installation) 0.51.0 or later in the 0.x series
+
+**Targets** Windows x64, Android ARM64, Android x86-64, Linux x64, macOS ARM64 and macOS x64
+
+## Use in a project
+
+Run from the directory containing `moi.json`.
+
 ```sh
 moi add moi-sound@0.1.0
 ```
 
-Place a WAV file in your app’s `assets/sounds/` directory. Load it once from the app thread.
+For long music tracks and video, see [moi-playback](https://github.com/moi-meta/moi-playback). For a UI cue, place a WAV file in your app’s `assets/sounds/` directory. Load it once from the app thread.
 
 ```scheme
 (import
@@ -37,7 +45,7 @@ Each call to `play!` returns an independent voice. The same clip can be playing 
 
 ## Operating limits
 
-Use moi 0.51.0 or later in 0.x. The plugin uses ABI 2 and supports Windows x64, Linux x64, both Mac architectures and Android ARM64 and x86_64. Call it from the application thread. Launch sounds from an event or effect so redraws do not retrigger them.
+The plugin uses ABI 2. Call it from the application thread. Launch sounds from an event or effect so redraws do not retrigger them.
 
 - `load` resolves a relative asset name, opens the output device on demand and decodes WAV data into memory. It returns a clip or `#f` for missing, invalid or unavailable audio. Keep clips short. The internal 48 kHz stereo float format occupies 384,000 bytes per second.
 - `play!` accepts `:volume` from 0 to 1, `:pan` from −1 (left) to 1 (right), `:pitch` from 0.125 to 8, `:loop` as a boolean, a named `:group` and `:fade-in` in whole milliseconds. Defaults are full volume, center, original speed, one pass, the default group and no fade. In Scheme source pass quoted symbols such as `'volume` for the option names. Pitch changes the speed and duration too.
@@ -45,6 +53,8 @@ Use moi 0.51.0 or later in 0.x. The plugin uses ABI 2 and supports Windows x64, 
 - `group` accepts a symbol and returns the same group for each name, up to 15 named groups. `volume!` adjusts an active voice or group. `mute!` silences a group without interrupting playback. Pass `#f` as the second argument to unmute.
 - `playing?` checks a voice. `stop!` ends it immediately. `fade-out!` ramps from its current gain and stops the voice. Both fade durations range from 0 to 60,000 ms. Playback controls return a boolean indicating success.
 - `unload!` stops all voices using a clip and releases its samples. Old handles cannot affect newly allocated voices. Backgrounding discards one-shots and pauses loops. Foregrounding resumes loops. Unloading the last clip or leaving the foreground closes the output device. After a quarter second of silence, the stream pauses. After five idle seconds the device closes. Samples stay decoded, so the next voice needs only to reopen the device. Shutdown releases all clips automatically.
+
+See [Daybreak](https://github.com/moi-meta/moi/tree/main/examples/daybreak) for a working example.
 
 ## Testing
 
