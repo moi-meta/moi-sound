@@ -1,0 +1,58 @@
+name: Release probe
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+
+jobs:
+  macos:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-15
+            machine: tarm64osx
+          - os: macos-15-intel
+            machine: ta6osx
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    env:
+      CMAKE_BUILD_PARALLEL_LEVEL: 4
+      MACHINE: ${{ matrix.machine }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          path: package
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: moi-meta/moi
+          ref: 6f1465d24be412ae435e3a7c462fca7a9da79a3a
+          path: sdk
+          persist-credentials: false
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ~/.moi/sdk
+          key: probe-v1-${{ matrix.os }}-${{ hashFiles('sdk/tools/packages.json', 'sdk/tools/cli/host.c') }}
+      - name: Prepare desktop tools
+        working-directory: sdk
+        run: |
+          command -v ninja || brew install ninja
+          ./moi setup --target macos
+          ./moi prepare --host-only
+          for dev in "$(xcode-select -p)" /Applications/Xcode_*.app/Contents/Developer; do
+            if DEVELOPER_DIR="$dev" xcrun -sdk macosx metal --version; then
+              echo "DEVELOPER_DIR=$dev" >> "$GITHUB_ENV"
+              break
+            fi
+          done
+      - name: Build a release from the package ZIP and run it
+        working-directory: sdk
+        run: ./moi test --suite package-probe --source ../package
+      - name: Check mixer samples and the audio callback
+        working-directory: package
+        run: |
+          arch=arm64
+          if [ "$MACHINE" = ta6osx ]; then arch=x64; fi
+          cmake -S tests -B out -G Ninja -DSDL3_DIR="$HOME/.moi/sdk/macos-$arch/SDL3-3.4.22/lib/cmake/SDL3" -DMOI_ROOT="$GITHUB_WORKSPACE/sdk"
+          cmake --build out
+          ./out/audio tests/probe/assets/tone.wav

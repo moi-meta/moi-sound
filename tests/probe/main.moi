@@ -1,0 +1,39 @@
+(import
+  moi
+  moi-sound:sound)
+
+(defn rejected? [f] (guard (e [else #t]) (f) #f))
+(def effects (sound/group 'effects))
+
+(defn check-audio []
+  (assert (eq? effects (sound/group 'effects)))
+  (assert (not (sound/load "missing.wav")))
+  (assert (rejected? (fn [] (sound/load "../tone.wav"))))
+  (let* ([clip (sound/load "tone.wav")]
+         [left (sound/play! clip :loop #t :volume 0.3 :pan -1 :group effects :fade-in 15)]
+         [right (sound/play! clip :loop #t :pan 1 :pitch 1.2)])
+    (assert (and left right (sound/playing? left) (sound/playing? right)))
+    (assert (sound/volume! effects 0.6))
+    (assert (sound/mute! effects))
+    (assert (sound/mute! effects #f))
+    (assert (sound/volume! right 0.5))
+    (assert (rejected? (fn [] (sound/play! clip :pitch 0))))
+    (assert (rejected? (fn [] (sound/play! clip :pan 1.1))))
+    (assert (rejected? (fn [] (sound/play! clip :loop #t :loop #f))))
+    (assert (rejected? (fn [] (sound/play! clip :speed 1))))
+    (assert (sound/stop! left))
+    (assert (not (sound/playing? left)))
+    (assert (sound/playing? right))
+    (assert (sound/fade-out! right 20))
+    (assert (sound/unload! clip))
+    (assert (not (sound/playing? right)))
+    (assert (not (sound/play! clip)))
+    (assert (not (sound/unload! clip))))
+  (moi/log-line "PASS package probe"))
+
+(defevent update [model event]
+  [(start) (check-audio) model]
+  [(tap x y) (+ 1 model)]
+  [else model])
+
+(moi/run 0 update (fn [model] (moi/clear #x202629)))

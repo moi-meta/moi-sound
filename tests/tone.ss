@@ -1,0 +1,25 @@
+(import (chezscheme))
+;; An original, short two-note confirmation sound. Generate signed 16-bit
+;; mono PCM. The test deliberately exercises rate and channel conversion.
+(define rate 24000)
+(define count 4800)
+(define wave (make-bytevector (+ 44 (* count 2)) 0))
+(define (put offset str)
+  (bytevector-copy! (string->utf8 str) 0 wave offset (string-length str)))
+(define (u32 offset n) (bytevector-u32-set! wave offset n (endianness little)))
+(define (u16 offset n) (bytevector-u16-set! wave offset n (endianness little)))
+(put 0 "RIFF") (u32 4 (- (bytevector-length wave) 8)) (put 8 "WAVEfmt ")
+(u32 16 16) (u16 20 1) (u16 22 1) (u32 24 rate) (u32 28 (* 2 rate))
+(u16 32 2) (u16 34 16) (put 36 "data") (u32 40 (* count 2))
+(define (note t hz)
+  (if (< t 0) 0.0
+      (* (min 1.0 (* t 220.0)) (exp (* -27.0 t))
+         (+ (sin (* t 6.28318530718 hz)) (* 0.09 (sin (* t 12.56637061436 hz)))))))
+(do ([i 0 (+ i 1)]) ((= i count))
+  (let* ([t (/ i (inexact rate))]
+         [sample (* 14800.0 (min 1.0 (* 120.0 (- 0.2 t)))
+                    (+ (note t 659.255) (* 0.85 (note (- t 0.053) 987.767))))])
+    (bytevector-s16-set! wave (+ 44 (* 2 i)) (exact (round sample)) (endianness little))))
+(let ([out (open-file-output-port (car (command-line-arguments)) (file-options no-fail))])
+  (put-bytevector out wave)
+  (close-port out))

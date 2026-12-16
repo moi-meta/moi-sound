@@ -1,0 +1,19 @@
+{
+  "name": "moi-sound",
+  "version": "0.1.0",
+  "native": {
+    "abi": 2,
+    "sdk": {
+      "min": "0.51.0",
+      "before": "1.0.0"
+    },
+    "targets": {
+      "windows-x64": {},
+      "linux-x64": {},
+      "macos-arm64": {},
+      "macos-x64": {},
+      "android-arm64-v8a": {},
+      "android-x86_64": {}
+    }
+  }
+}
