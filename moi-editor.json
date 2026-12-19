@@ -1,0 +1,52 @@
+{
+  "schema": 1,
+  "libraries": {
+    "moi-sound": {
+      "load": {
+        "summary": "Preload a short WAV relative to the app assets folder. Call once on the app thread before playback.",
+        "returns": "A reusable clip, or #f if the audio device, file or a clip slot is unavailable.",
+        "example": "(@ \"sounds/complete.wav\")"
+      },
+      "play!": {
+        "summary": "Start a voice on the app thread. Options are :volume (0–1), :pitch (0.125–8), :pan (−1 to 1), :loop, :group and :fade-in (milliseconds).",
+        "returns": "A voice, or #f when paused, out of voices or the clip was unloaded.",
+        "example": "(@ clip :volume 0.6 :pan -0.2)"
+      },
+      "playing?": {
+        "summary": "Check whether this particular voice is still active.",
+        "returns": "#t while active, #f once stopped or finished.",
+        "example": "(@ voice)"
+      },
+      "stop!": {
+        "summary": "Stop one voice immediately. Other instances of the clip keep playing.",
+        "returns": "#t if the voice was active.",
+        "example": "(@ voice)"
+      },
+      "fade-out!": {
+        "summary": "Fade one voice from its current gain and stop it. Use 0 to 60000 whole milliseconds.",
+        "returns": "#t if the voice was active.",
+        "example": "(@ voice 150)"
+      },
+      "unload!": {
+        "summary": "Stop every instance of the clip and release the decoded samples.",
+        "returns": "#t if the clip was loaded.",
+        "example": "(@ clip)"
+      },
+      "group": {
+        "summary": "Look up or create a group by symbol. Up to 15 named groups are available.",
+        "returns": "A shared group handle for use with play!, volume! and mute!.",
+        "example": "(@ 'effects)"
+      },
+      "volume!": {
+        "summary": "Set a voice or group gain from 0 (silent) to 1 (full).",
+        "returns": "#t if the voice or group accepted the change.",
+        "example": "(@ effects 0.4)"
+      },
+      "mute!": {
+        "summary": "Mute a group without interrupting playback. Pass #f to unmute.",
+        "returns": "#t if the group accepted the change.",
+        "example": "(@ effects #f)"
+      }
+    }
+  }
+}
