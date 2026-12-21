@@ -1,8 +1,8 @@
 # moi-sound
 
-Preload short WAV effects and play overlapping instances in [moi](https://github.com/moi-meta/moi). The public API deals in clips, voices and groups. The plugin uses the host’s existing SDL3 audio implementation. It adds no media player, codec bundle, extra permissions or background service.
+Use [moi-sound 0.2.0](https://github.com/moi-meta/moi-sound/tree/v0.2.0) with [moi 0.85](https://github.com/moi-meta/moi/blob/v0.85.0/docs/sdk-upgrades.md). The catalog also admits 1.0.0-rc.1, 1.0.0-rc.2 and stable 1.0.x. For an older SDK, keep [0.1.1](https://github.com/moi-meta/moi-sound/tree/v0.1.1) and its original pins.
 
-**[0.1.1](https://github.com/moi-meta/moi-sound/releases/tag/v0.1.1)** · [moi SDK](https://github.com/moi-meta/moi#installation) 0.71.0 or later in the 0.x series
+Preload short WAV effects and play overlapping instances in [moi](https://github.com/moi-meta/moi). The public API deals in clips, voices and groups. The plugin uses the host’s existing SDL3 audio implementation. It adds no media player, codec bundle, extra permissions or background service.
 
 **Targets** Windows x64, Android ARM64, Android x86-64, Linux x64, macOS ARM64 and macOS x64
 
@@ -13,7 +13,7 @@ The [editor metadata](moi-editor.json) ships with this version. Run `moi deps .`
 Run from the directory containing `moi.json`.
 
 ```sh
-moi add moi-sound@0.1.1
+moi add moi-sound@0.2.0
 ```
 
 For long music tracks and video, see [moi-playback](https://github.com/moi-meta/moi-playback). For a UI cue, place a WAV file in your app’s `assets/sounds/` directory. Load it once from the app thread.
@@ -60,6 +60,6 @@ See [Daybreak](https://github.com/moi-meta/moi/tree/main/examples/daybreak) for 
 
 ## Testing
 
-Use the testing toolkit from [moi 0.61.0 or later](https://github.com/moi-meta/moi/blob/main/docs/testing.md#testing-an-app). From a moi 0.83.0 or later checkout run `moi test --suite package-probe --source ../moi-sound`. Add a target and an SDK emulator serial for an Android install. The release probe uses a short original chime made with `scheme --script tests/tone.ss tests/probe/assets/tone.wav`.
+Use the testing toolkit from [moi 0.61.0 or later](https://github.com/moi-meta/moi/blob/main/docs/testing.md#testing-an-app). From a moi 0.85.0 or later checkout run `moi test --suite package-probe --source ../moi-sound`. Add a target and an SDK emulator serial for an Android install. The release probe uses a short original chime made with `scheme --script tests/tone.ss tests/probe/assets/tone.wav`.
 
 For the deterministic mixer and device tests, compile `tests/audio.c` and `native/mixer.c` as C11 with the moi SDK’s `platforms/shared/include` and SDL3 headers. Link SDL3 and run the executable with `tests/probe/assets/tone.wav` as its argument. It uses the SDL dummy driver. These checks cover sample values and lifetimes. Acoustic latency depends on the device and audio route.
