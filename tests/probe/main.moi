@@ -9,9 +9,9 @@
   (expect (eq? effects (sound/group 'effects)))
   (expect (not (sound/load "missing.wav")))
   (expect-raises condition? (sound/load "../tone.wav"))
-  (let* ([clip (sound/load "tone.wav")]
-      [left (sound/play! clip :loop #t :volume 0.3 :pan -1 :group effects :fade-in 15)]
-      [right (sound/play! clip :loop #t :pan 1 :pitch 1.2)])
+  (let* [clip (sound/load "tone.wav")
+      left (sound/play! clip :loop #t :volume 0.3 :pan -1 :group effects :fade-in 15)
+      right (sound/play! clip :loop #t :pan 1 :pitch 1.2)]
     (expect (and left right (sound/playing? left) (sound/playing? right)))
     (expect (sound/volume! effects 0.6))
     (expect (sound/mute! effects))
@@ -32,10 +32,10 @@
   (moi/log-line "PASS package probe"))
 
 (defevent update [model event]
-  (on (start)
+  (on :start []
     => (check-audio)
        model)
-  (on (tap x y)
+  (on :tap [x y]
     => (+ 1 model))
   (else => model))
 
