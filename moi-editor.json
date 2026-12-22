@@ -1,51 +1,136 @@
 {
-  "schema": 1,
+  "schema": 2,
   "libraries": {
     "moi-sound": {
       "load": {
         "summary": "Preload a short WAV relative to the app assets folder. Call once on the app thread before playback.",
         "returns": "A reusable clip, or #f if the audio device, file or a clip slot is unavailable.",
-        "example": "(@ \"sounds/complete.wav\")"
+        "example": "(@ \"sounds/complete.wav\")",
+        "parameters": {
+          "asset": {
+            "type": "string",
+            "description": "Path to a bundled WAV asset."
+          }
+        },
+        "related": [
+          "play!",
+          "unload!"
+        ],
+        "lifecycle": "Cache a loaded clip and unload it when its owner closes.",
+        "since": "0.1.0"
       },
       "play!": {
         "summary": "Start a voice on the app thread. Options are :volume (0–1), :pitch (0.125–8), :pan (−1 to 1), :loop, :group and :fade-in (milliseconds).",
         "returns": "A voice, or #f when paused, out of voices or the clip was unloaded.",
-        "example": "(@ clip :volume 0.6 :pan -0.2)"
+        "example": "(@ clip :volume 0.6 :pan -0.2)",
+        "parameters": {
+          "sound": {
+            "type": "clip",
+            "description": "Decoded samples returned by load."
+          },
+          "options": {
+            "type": "keyword pairs",
+            "description": "Voice volume, pitch, pan, looping, group or fade-in."
+          }
+        },
+        "since": "0.1.0"
       },
       "playing?": {
         "summary": "Check whether this particular voice is still active.",
         "returns": "#t while active, #f once stopped or finished.",
-        "example": "(@ voice)"
+        "example": "(@ voice)",
+        "parameters": {
+          "instance": {
+            "type": "voice",
+            "description": "Handle returned by play!."
+          }
+        },
+        "since": "0.1.0"
       },
       "stop!": {
         "summary": "Stop one voice immediately. Other instances of the clip keep playing.",
         "returns": "#t if the voice was active.",
-        "example": "(@ voice)"
+        "example": "(@ voice)",
+        "parameters": {
+          "instance": {
+            "type": "voice",
+            "description": "Handle returned by play!."
+          }
+        },
+        "since": "0.1.0"
       },
       "fade-out!": {
         "summary": "Fade one voice from its current gain and stop it. Use 0 to 60000 whole milliseconds.",
         "returns": "#t if the voice was active.",
-        "example": "(@ voice 150)"
+        "example": "(@ voice 150)",
+        "parameters": {
+          "instance": {
+            "type": "voice",
+            "description": "Handle returned by play!."
+          },
+          "ms": {
+            "type": "integer",
+            "description": "Duration in milliseconds, from 0 to 60000."
+          }
+        },
+        "since": "0.1.0"
       },
       "unload!": {
         "summary": "Stop every instance of the clip and release the decoded samples.",
         "returns": "#t if the clip was loaded.",
-        "example": "(@ clip)"
+        "example": "(@ clip)",
+        "parameters": {
+          "sound": {
+            "type": "clip",
+            "description": "Decoded samples returned by load."
+          }
+        },
+        "since": "0.1.0"
       },
       "group": {
         "summary": "Look up or create a group by symbol. Up to 15 named groups are available.",
         "returns": "A shared group handle for use with play!, volume! and mute!.",
-        "example": "(@ 'effects)"
+        "example": "(@ 'effects)",
+        "parameters": {
+          "name": {
+            "type": "symbol",
+            "description": "Name shared by voices in a group."
+          }
+        },
+        "since": "0.1.0"
       },
       "volume!": {
         "summary": "Set a voice or group gain from 0 (silent) to 1 (full).",
         "returns": "#t if the voice or group accepted the change.",
-        "example": "(@ effects 0.4)"
+        "example": "(@ effects 0.4)",
+        "parameters": {
+          "target": {
+            "type": "voice or group",
+            "description": "Playback handle whose gain changes."
+          },
+          "level": {
+            "type": "real",
+            "description": "Level between zero and one."
+          }
+        },
+        "since": "0.1.0"
       },
       "mute!": {
         "summary": "Mute a group without interrupting playback. Pass #f to unmute.",
         "returns": "#t if the group accepted the change.",
-        "example": "(@ effects #f)"
+        "example": "(@ effects #f)",
+        "parameters": {
+          "g": {
+            "type": "group",
+            "description": "Group returned by group."
+          },
+          "enabled?": {
+            "type": "boolean",
+            "description": "True mutes the group.",
+            "default": "true"
+          }
+        },
+        "since": "0.1.0"
       }
     }
   }
