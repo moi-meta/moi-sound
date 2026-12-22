@@ -2,7 +2,7 @@
 
 Preload short WAV effects and mix overlapping voices, stereo panning, pitch, groups and fades.
 
-**0.3.0** for moi 1.1 · [API reference](https://moi-meta.github.io/moi/v1.1.0/#moi-sound@0.3.0) · [Registry](https://moi-meta.github.io/moi-registry/?package=moi-sound@0.3.0) · [For moi 1.0.x](https://github.com/moi-meta/moi-sound/tree/v0.2.0)
+**0.4.0** for moi 2.0.0-beta.1 · [API reference](https://moi-meta.github.io/moi/v2.0.0-beta.1/#moi-sound@0.4.0) · [Registry](https://moi-meta.github.io/moi-registry/?package=moi-sound@0.4.0) · [For moi 1.1](https://github.com/moi-meta/moi-sound/tree/v0.3.0)
 
 Preload short WAV effects and play overlapping instances in [moi](https://github.com/moi-meta/moi). The public API deals in clips, voices and groups. The plugin uses the host’s existing SDL3 audio implementation. It adds no media player, codec bundle, extra permissions or background service.
 
@@ -15,7 +15,7 @@ The [editor metadata](moi-editor.json) ships with this version. Run `moi deps .`
 Run from the directory containing `moi.json`.
 
 ```sh
-moi add moi-sound@0.3.0
+moi add moi-sound@0.4.0
 ```
 
 For long music tracks and video, see [moi-playback](https://github.com/moi-meta/moi-playback). For a UI cue, place a WAV file in your app’s `assets/sounds/` directory. Load it once from the app thread.
@@ -62,7 +62,7 @@ See [Daybreak](https://github.com/moi-meta/moi/tree/main/examples/daybreak) for 
 
 ## Testing
 
-Use the testing toolkit from [moi 0.61.0 or later](https://github.com/moi-meta/moi/blob/main/docs/testing.md#testing-an-app). From a moi 1.1.0 or later checkout run `moi test --suite package-probe --source ../moi-sound`. Add a target and an SDK emulator serial for an Android install. The release probe uses a short original chime made with `scheme --script tests/tone.ss tests/probe/assets/tone.wav`.
+Use the testing toolkit from [moi 2.0.0-beta.1](https://github.com/moi-meta/moi/blob/v2.0.0-beta.1/docs/testing.md#testing-an-app). From a moi 2.0.0-beta.1 checkout run `moi test --suite package-probe --source ../moi-sound`. Add a target and an SDK emulator serial for an Android install. The release probe uses a short original chime made with `scheme --script tests/tone.ss tests/probe/assets/tone.wav`.
 
 For the deterministic mixer and device tests, compile `tests/audio.c` and `native/mixer.c` as C11 with the moi SDK’s `platforms/shared/include` and SDL3 headers. Link SDL3 and run the executable with `tests/probe/assets/tone.wav` as its argument. It uses the SDL dummy driver. These checks cover sample values and lifetimes. Acoustic latency depends on the device and audio route.
 
@@ -76,12 +76,12 @@ Select a call for its parameters, return value, examples and source. For local h
 
 | Call | Purpose |
 | --- | --- |
-| [`(sound/fade-out! instance ms)`](https://moi-meta.github.io/moi/v1.1.0/#moi-sound@0.3.0/fade-out!) | Fade one voice from its current gain and stop it. Use 0 to 60000 whole milliseconds. |
-| [`(sound/group name)`](https://moi-meta.github.io/moi/v1.1.0/#moi-sound@0.3.0/group) | Look up or create a group by symbol. Up to 15 named groups are available. |
-| [`(sound/load asset)`](https://moi-meta.github.io/moi/v1.1.0/#moi-sound@0.3.0/load) | Preload a short WAV relative to the app assets folder. Call once on the app thread before playback. |
-| [`(sound/mute! g)`<br>`(sound/mute! g enabled?)`](https://moi-meta.github.io/moi/v1.1.0/#moi-sound@0.3.0/mute!) | Mute a group without interrupting playback. Pass #f to unmute. |
-| [`(sound/play! sound options ...)`](https://moi-meta.github.io/moi/v1.1.0/#moi-sound@0.3.0/play!) | Start a voice on the app thread. Options are :volume (0–1), :pitch (0.125–8), :pan (−1 to 1), :loop, :group and :fade-in (milliseconds). |
-| [`(sound/playing? instance)`](https://moi-meta.github.io/moi/v1.1.0/#moi-sound@0.3.0/playing%3F) | Check whether this particular voice is still active. |
-| [`(sound/stop! instance)`](https://moi-meta.github.io/moi/v1.1.0/#moi-sound@0.3.0/stop!) | Stop one voice immediately. Other instances of the clip keep playing. |
-| [`(sound/unload! sound)`](https://moi-meta.github.io/moi/v1.1.0/#moi-sound@0.3.0/unload!) | Stop every instance of the clip and release the decoded samples. |
-| [`(sound/volume! target level)`](https://moi-meta.github.io/moi/v1.1.0/#moi-sound@0.3.0/volume!) | Set a voice or group gain from 0 (silent) to 1 (full). |
+| [`(sound/fade-out! instance ms)`](https://moi-meta.github.io/moi/v2.0.0-beta.1/#moi-sound@0.4.0/fade-out!) | Fade one voice from its current gain and stop it. Use 0 to 60000 whole milliseconds. |
+| [`(sound/group name)`](https://moi-meta.github.io/moi/v2.0.0-beta.1/#moi-sound@0.4.0/group) | Look up or create a group by symbol. Up to 15 named groups are available. |
+| [`(sound/load asset)`](https://moi-meta.github.io/moi/v2.0.0-beta.1/#moi-sound@0.4.0/load) | Preload a short WAV relative to the app assets folder. Call once on the app thread before playback. |
+| [`(sound/mute! g)`<br>`(sound/mute! g enabled?)`](https://moi-meta.github.io/moi/v2.0.0-beta.1/#moi-sound@0.4.0/mute!) | Mute a group without interrupting playback. Pass #f to unmute. |
+| [`(sound/play! sound options ...)`](https://moi-meta.github.io/moi/v2.0.0-beta.1/#moi-sound@0.4.0/play!) | Start a voice on the app thread. Options are :volume (0–1), :pitch (0.125–8), :pan (−1 to 1), :loop, :group and :fade-in (milliseconds). |
+| [`(sound/playing? instance)`](https://moi-meta.github.io/moi/v2.0.0-beta.1/#moi-sound@0.4.0/playing%3F) | Check whether this particular voice is still active. |
+| [`(sound/stop! instance)`](https://moi-meta.github.io/moi/v2.0.0-beta.1/#moi-sound@0.4.0/stop!) | Stop one voice immediately. Other instances of the clip keep playing. |
+| [`(sound/unload! sound)`](https://moi-meta.github.io/moi/v2.0.0-beta.1/#moi-sound@0.4.0/unload!) | Stop every instance of the clip and release the decoded samples. |
+| [`(sound/volume! target level)`](https://moi-meta.github.io/moi/v2.0.0-beta.1/#moi-sound@0.4.0/volume!) | Set a voice or group gain from 0 (silent) to 1 (full). |
