@@ -1,58 +1,27 @@
 name: Release probe
-on: [push, pull_request, workflow_dispatch]
+on:
+  push:
+    branches: [main]
+    paths: ['src/**', 'native/**', 'assets/**', 'tests/**', '!tests/check.ss', 'moi-package.json']
+  workflow_dispatch:
+    inputs:
+      runner:
+        description: Run every desktop target or retry one runner
+        type: choice
+        options: [all, macos-15, macos-15-intel, macos-26]
+        default: all
+
 permissions:
   contents: read
+  actions: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event_name == 'workflow_dispatch' && github.run_id || github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}
 
 jobs:
-  macos:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: macos-15
-            machine: tarm64osx
-          - os: macos-15-intel
-            machine: ta6osx
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
-    env:
-      CMAKE_BUILD_PARALLEL_LEVEL: 4
-      MACHINE: ${{ matrix.machine }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          path: package
-          persist-credentials: false
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          repository: moi-meta/moi
-          ref: dbb496bc3ff004056c2c8f90c1fdab5ff9abb585 # moi 2.0.0-beta.1 resolver
-          path: sdk
-          persist-credentials: false
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
-        with:
-          path: ~/.moi/sdk
-          key: probe-v1-${{ matrix.os }}-${{ hashFiles('sdk/tools/packages.json', 'sdk/tools/cli/host.c') }}
-      - name: Prepare desktop tools
-        working-directory: sdk
-        run: |
-          command -v ninja || brew install ninja
-          ./moi setup --target macos
-          ./moi prepare --host-only
-          for dev in "$(xcode-select -p)" /Applications/Xcode_*.app/Contents/Developer; do
-            if DEVELOPER_DIR="$dev" xcrun -sdk macosx metal --version; then
-              echo "DEVELOPER_DIR=$dev" >> "$GITHUB_ENV"
-              break
-            fi
-          done
-      - name: Build a release from the package ZIP and run it
-        working-directory: sdk
-        run: ./moi test --suite package-probe --source ../package
-      - name: Check mixer samples and the audio callback
-        working-directory: package
-        run: |
-          arch=arm64
-          if [ "$MACHINE" = ta6osx ]; then arch=x64; fi
-          cmake -S tests -B out -G Ninja -DSDL3_DIR="$HOME/.moi/sdk/macos-$arch/SDL3-3.4.22/lib/cmake/SDL3" -DMOI_ROOT="$GITHUB_WORKSPACE/sdk"
-          cmake --build out
-          ./out/audio tests/probe/assets/tone.wav
+  desktop:
+    uses: moi-meta/moi/.github/workflows/package-desktop.yml@bba55389b8042fcd04b20d21bb72e73b39adb944
+    with:
+      sdk: dbb496bc3ff004056c2c8f90c1fdab5ff9abb585
+      runners: ${{ github.event_name == 'push' && '["macos-15-intel"]' || inputs.runner == 'all' && '["macos-15","macos-15-intel"]' || format('["{0}"]', inputs.runner) }}

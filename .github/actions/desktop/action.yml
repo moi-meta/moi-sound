@@ -1,0 +1,14 @@
+name: sound desktop checks
+description: Exercise package-specific sound behavior in the shared desktop workflow.
+runs:
+  using: composite
+  steps:
+    - name: Check mixer samples and the audio callback
+      shell: bash
+      working-directory: package
+      run: |
+        arch=arm64
+        if [ "$MACHINE" = ta6osx ]; then arch=x64; fi
+        cmake -S tests -B out -G Ninja -DSDL3_DIR="$HOME/.moi/sdk/macos-$arch/SDL3-3.4.22/lib/cmake/SDL3" -DMOI_ROOT="$GITHUB_WORKSPACE/sdk"
+        cmake --build out
+        ./out/audio tests/probe/assets/tone.wav
