@@ -7,8 +7,7 @@ runs:
       shell: bash
       working-directory: package
       run: |
-        arch=arm64
-        if [ "$MACHINE" = ta6osx ]; then arch=x64; fi
-        cmake -S tests -B out -G Ninja -DSDL3_DIR="$HOME/.moi/sdk/macos-$arch/SDL3-3.4.22/lib/cmake/SDL3" -DMOI_ROOT="$GITHUB_WORKSPACE/sdk"
+        cmake -S tests -B out -G Ninja -DCMAKE_BUILD_TYPE=Release \
+          -DSDL3_DIR="$HOME/.moi/sdk/$TARGET/SDL3-3.4.22/lib/cmake/SDL3" -DMOI_ROOT="$GITHUB_WORKSPACE/sdk"
         cmake --build out
         ./out/audio tests/probe/assets/tone.wav
