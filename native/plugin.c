@@ -111,7 +111,7 @@ static uint64_t play(uint64_t id, unsigned group, double volume, double pitch,
     if (!slot || !foreground || !open_output()) return 0;
     if (!SDL_LockAudioStream(stream)) return 0;
     uint64_t voice = sound_start(&mixer, &slot->data, group, (float)volume, pitch,
-                                 (float)pan, loop != 0, fade);
+                                 (float)pan, loop != 0, fade, 0, SOUND_REJECT);
     if (voice) last_mix = SDL_GetTicks();
     SDL_UnlockAudioStream(stream);
     if (voice && !running) {
@@ -150,7 +150,7 @@ static void idle_at(Uint64 now) {
     if (!stream || !SDL_LockAudioStream(stream)) return;
     Uint64 elapsed = now >= last_mix ? now - last_mix : 0;
     bool quiet = elapsed > 250;
-    for (unsigned i = 0; quiet && i < SOUND_VOICES; i++)
+    for (unsigned i = 0; quiet && i < mixer.capacity; i++)
         if (mixer.voices[i].id) quiet = false;
     SDL_UnlockAudioStream(stream);
     if (!quiet) return;
@@ -167,10 +167,10 @@ static void active(bool enabled) {
     foreground = enabled;
     if (!enabled) {
         close_output();
-        for (unsigned i = 0; i < SOUND_VOICES; i++)
+        for (unsigned i = 0; i < mixer.capacity; i++)
             if (!mixer.voices[i].loop) mixer.voices[i].id = 0;
     } else if (!running) {
-        for (unsigned i = 0; i < SOUND_VOICES; i++)
+        for (unsigned i = 0; i < mixer.capacity; i++)
             if (mixer.voices[i].id) {
                 if (open_output()) running = SDL_ResumeAudioStreamDevice(stream);
                 break;
