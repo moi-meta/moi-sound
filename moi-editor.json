@@ -20,24 +20,24 @@
         "since": "0.1.0"
       },
       "play!": {
-        "summary": "Start a voice on the app thread. Options are :volume (0–1), :pitch (0.125–8), :pan (−1 to 1), :loop, :group and :fade-in (milliseconds).",
-        "returns": "A voice, or #f when paused, out of voices or the clip was unloaded.",
-        "example": "(@ clip :volume 0.6 :pan -0.2)",
+        "summary": "Play a clip or the next bank variation. Replacement respects group limits and protects loops, paused voices and higher priorities.",
+        "returns": "An independent voice, or #f when paused, unavailable, stale or rejected by the mixer.",
+        "example": "(@ impacts :group effects :priority 10 :replace :lowest-priority)",
         "parameters": {
           "sound": {
-            "type": "clip",
-            "description": "Decoded samples returned by load."
+            "type": "clip or bank",
+            "description": "A preloaded WAV or PCM clip or a prepared variation bank."
           },
           "options": {
             "type": "keyword pairs",
-            "description": "Voice volume, pitch, pan, looping, group or fade-in."
+            "description": "Optional :volume (0–1), :pitch (0.125–8), :pan (−1 to 1), :loop, :group, :fade-in (0–60000 ms), :priority (0–255, default 0) and :replace (:reject by default, :oldest or :lowest-priority)."
           }
         },
         "since": "0.1.0"
       },
       "playing?": {
         "summary": "Check whether this particular voice is still active.",
-        "returns": "#t while active, #f once stopped or finished.",
+        "returns": "#t while active, including paused voices, #f once stopped, replaced or finished.",
         "example": "(@ voice)",
         "parameters": {
           "instance": {
@@ -48,13 +48,13 @@
         "since": "0.1.0"
       },
       "stop!": {
-        "summary": "Stop one voice immediately. Other instances of the clip keep playing.",
-        "returns": "#t if the voice was active.",
+        "summary": "Stop one voice or all voices in a group immediately, including paused and looping voices.",
+        "returns": "#t for a live voice or a successful group stop, #f on failure.",
         "example": "(@ voice)",
         "parameters": {
           "instance": {
-            "type": "voice",
-            "description": "Handle returned by play!."
+            "type": "voice or group",
+            "description": "Voice from play! or a named group."
           }
         },
         "since": "0.1.0"
@@ -131,6 +131,118 @@
           }
         },
         "since": "0.1.0"
+      },
+      "load-pcm": {
+        "summary": "Copy up to ten seconds of packed PCM into an owned 48 kHz stereo clip on the app thread. Reuse the input immediately. Empty data and incomplete frames raise an error.",
+        "returns": "A clip, or #f for invalid float samples, conversion failure, unavailable audio or exhausted slots.",
+        "example": "(@ samples :f32le 32000 2)",
+        "parameters": {
+          "data": {
+            "type": "bytevector",
+            "description": "Interleaved whole frames. Stereo uses left then right."
+          },
+          "format": {
+            "type": "symbol",
+            "description": "Unsigned :u8, signed :s16le or normalized :f32le in −1 to 1."
+          },
+          "rate": {
+            "type": "integer",
+            "description": "Sample rate in Hz from 8000 to 192000."
+          },
+          "channels": {
+            "type": "integer",
+            "description": "1 for mono or 2 for stereo."
+          }
+        },
+        "since": "0.5.0"
+      },
+      "bank": {
+        "summary": "Prepare a variation bank from 1 to 64 borrowed clips. Cycle in order by default or use :random with a seed. Only successful play! calls advance selection.",
+        "returns": "A bank with independent selection state. Keep its clips loaded while in use.",
+        "example": "(@ (list soft hard) :random 42)",
+        "parameters": {
+          "clips": {
+            "type": "list",
+            "description": "Nonempty list of clips. The bank copies the order and borrows the handles."
+          },
+          "mode": {
+            "type": "symbol",
+            "description": "Optional :sequential or :random."
+          },
+          "seed": {
+            "type": "integer",
+            "description": "Unsigned 32-bit seed required for :random."
+          }
+        },
+        "since": "0.5.0"
+      },
+      "next-clip": {
+        "summary": "Inspect the next variation without consuming it. Unloading a clip leaves its handle stale.",
+        "returns": "The clip that play! would try next.",
+        "example": "(@ impacts)",
+        "parameters": {
+          "b": {
+            "type": "bank",
+            "description": "Variation bank to inspect."
+          }
+        },
+        "since": "0.5.0"
+      },
+      "pause!": {
+        "summary": "Freeze a group and reject new starts. Pass #f to resume from the saved positions. Backgrounding still discards one-shots.",
+        "returns": "#t on success. A failed reopen leaves the group paused.",
+        "example": "(@ effects #f)",
+        "parameters": {
+          "g": {
+            "type": "group",
+            "description": "A named mixer group."
+          },
+          "enabled?": {
+            "type": "boolean",
+            "description": "True pauses the group by default. False resumes it."
+          }
+        },
+        "since": "0.5.0"
+      },
+      "capacity!": {
+        "summary": "Set the mixer voice capacity. The initial capacity is 32. Shrinking never evicts active voices.",
+        "returns": "#t on success or #f if more voices are active than the requested capacity.",
+        "example": "(@ 64)",
+        "parameters": {
+          "count": {
+            "type": "integer",
+            "description": "Maximum active voices, 1 to 128."
+          }
+        },
+        "since": "0.5.0"
+      },
+      "limit!": {
+        "summary": "Limit voices in one group. The effective limit is the smaller of this count and the mixer capacity.",
+        "returns": "#t on success or #f if shrinking would evict a voice.",
+        "example": "(@ effects 12)",
+        "parameters": {
+          "g": {
+            "type": "group",
+            "description": "A named mixer group."
+          },
+          "count": {
+            "type": "integer",
+            "description": "Maximum active voices, 1 to 128."
+          }
+        },
+        "since": "0.5.0"
+      },
+      "voice-statistics": {
+        "summary": "Read global or per-group capacity, effective limit, active voices (including paused), rejected starts and replaced voices since initialization.",
+        "returns": "An association list keyed by capacity, limit, active, rejected and replaced, or #f on lock failure.",
+        "example": "(@ effects)",
+        "parameters": {
+          "g": {
+            "type": "group",
+            "description": "Optional group. Omit for totals across all groups."
+          }
+        },
+        "since": "0.5.0"
       }
     }
   }

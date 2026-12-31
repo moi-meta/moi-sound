@@ -5,6 +5,87 @@
 
 (def effects (sound/group 'effects))
 
+(defn stat [g key] (cdr (assq key (sound/voice-statistics g))))
+
+(defn check-banks []
+  (def source (make-bytevector 32000 128))
+  (def a (sound/load-pcm source :u8 8000 1))
+  (def b (sound/load-pcm (make-bytevector 32000 0) :s16le 16000 1))
+  (def c (sound/load-pcm (make-bytevector 256000 0) :f32le 32000 2))
+  (def takes (list a b c))
+  (def cycle (sound/bank takes))
+  (def shuffled (sound/bank takes :random 42))
+  (defn exercise [bank order]
+    (for-each
+      (fn [i]
+        (expect (eq? (sound/next-clip bank) (list-ref takes i)))
+        (let [voice (sound/play! bank :loop #t :volume 0)]
+          (expect voice)
+          (expect (sound/stop! voice))))
+      order))
+  (bytevector-fill! source 0)
+  (expect-raises condition? (sound/load-pcm #vu8() :u8 8000 1))
+  (expect-raises condition? (sound/load-pcm #vu8(0 1 2) :s16le 48000 1))
+  (expect-raises condition? (sound/load-pcm source :s16 44100 1))
+  (expect-raises condition? (sound/load-pcm source :f32le 7999 1))
+  (expect-raises condition? (sound/load-pcm source :u8 44100 3))
+  (expect-raises condition? (sound/load-pcm (make-bytevector 80001) :u8 8000 1))
+  (expect (not (sound/load-pcm #vu8(0 0 192 127) :f32le 48000 1)))
+  (expect-raises condition? (sound/bank '()))
+  (expect-raises condition? (sound/bank (make-list 65 a)))
+  (expect-raises condition? (sound/bank takes :random))
+  (expect-raises condition? (sound/bank takes :random -1))
+  (expect-raises condition? (sound/bank takes :sequential 42))
+  (expect-raises condition? (sound/play! cycle :priority 256))
+  (expect-raises condition? (sound/play! cycle :replace :any))
+  (exercise cycle '(0 1 2 0 1 2))
+  (exercise shuffled '(0 0 1 0 1 0 1 0 2 2))
+  (exercise (sound/bank takes :random 42) '(0 0 1 0 1 0 1 0 2 2))
+  (expect (= 32 (stat #f :capacity)))
+  (expect-raises condition? (sound/capacity! 129))
+  (expect-raises condition? (sound/limit! effects 0))
+  (expect (sound/capacity! 64))
+  (expect (sound/limit! effects 2))
+  (let* [loop (sound/play! a :group effects :loop #t)
+      old (sound/play! a :group effects :pitch 0.125 :priority 3)
+      before (stat effects :rejected)]
+    (expect (and old loop))
+    (expect (= 2 (stat effects :limit) (stat effects :active)))
+    (expect (not (sound/capacity! 1)))
+    (expect (not (sound/limit! effects 1)))
+    (expect (not (sound/play! cycle :group effects)))
+    (expect (not (sound/play! cycle :group effects :replace :oldest :priority 2)))
+    (expect (= (+ before 2) (stat effects :rejected)))
+    (expect (eq? (sound/next-clip cycle) a))
+    (let [winner (sound/play! cycle :group effects :replace :lowest-priority :priority 3 :loop #t)]
+      (expect (and winner (sound/playing? loop)))
+      (expect (eq? (sound/next-clip cycle) b))
+      (expect (not (sound/stop! old)))
+      (expect (not (sound/volume! old 1)))
+      (expect (= 1 (stat effects :replaced)))
+      (expect (not (sound/play! a :group effects :replace :oldest :priority 255)))
+      (expect (sound/pause! effects))
+      (expect (not (sound/play! cycle :group effects)))
+      (expect (sound/playing? winner))
+      (expect (sound/pause! effects #f))
+      (expect (sound/stop! effects))
+      (expect (not (sound/playing? winner)))
+      (expect (not (sound/playing? loop)))))
+  (expect (zero? (stat #f :active)))
+  (for-each (fn [clip] (expect (sound/unload! clip))) takes)
+  (expect (not (sound/play! cycle)))
+  (expect (sound/capacity! 32)))
+
+(defn check-clip-slots []
+  ;; Twenty-one cues with three variants leave one slot for a WAV.
+  (def data (make-bytevector 256 128))
+  (def clips (map (fn [i] (sound/load-pcm data :u8 48000 1)) (iota 63)))
+  (def last (sound/load "tone.wav"))
+  (expect (and last (for-all (fn [c] c) clips)))
+  (expect (not (sound/load-pcm data :u8 48000 1)))
+  (expect (not (sound/load "tone.wav")))
+  (for-each (fn [clip] (expect (sound/unload! clip))) (cons last clips)))
+
 (defn check-audio []
   (expect (eq? effects (sound/group 'effects)))
   (expect (not (sound/load "missing.wav")))
@@ -29,6 +110,8 @@
     (expect (not (sound/playing? right)))
     (expect (not (sound/play! clip)))
     (expect (not (sound/unload! clip))))
+  (check-banks)
+  (check-clip-slots)
   (moi/log-line "PASS package probe"))
 
 (defevent update [model event]

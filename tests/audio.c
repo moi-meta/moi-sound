@@ -1,8 +1,10 @@
 #include <assert.h>
 #include <math.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include "../native/plugin.c"
+#include "measure.h"
 
 char *moi_asset_path(const char *name) { return SDL_strdup(name); }
 static int bindings;
@@ -100,28 +102,84 @@ static void limits(void) {
     puts("PASS group isolation, overload policies, counters, loop protection, compaction and pause");
 }
 
+static void pcm_and_recovery(void) {
+    init(NULL);
+    float data[4096] = {0.5f, -0.75f};
+    Uint8 *bytes = (Uint8 *)data;
+    assert(!load_pcm(bytes, 0, 0, 48000, 1));
+    assert(!load_pcm(bytes, 7, 1, 48000, 2));
+    assert(!load_pcm(bytes, 8, 3, 48000, 1));
+    assert(!load_pcm(bytes, 8, 1, 0, 1));
+    assert(!load_pcm(bytes, 8, 1, 48000, 3));
+    assert(!load_pcm(bytes, 80001, 0, 8000, 1));
+    float invalid[] = { NAN, INFINITY, -INFINITY, 1.5f, -1.5f };
+    for (unsigned i = 0; i < SDL_arraysize(invalid); ++i)
+        assert(!load_pcm((Uint8 *)&invalid[i], 4, 2, 48000, 1));
+    assert(!stream);
+    uint64_t id = load_pcm(bytes, sizeof(data), 2, 48000, 2);
+    assert(id && stream && !running);
+    data[0] = 0;
+    assert(lookup(id)->data.samples[0] == 0.5f && lookup(id)->data.samples[1] == -0.75f);
+    uint64_t mono = load_pcm(bytes, 3200, 1, 32000, 1);
+    uint64_t u8 = load_pcm(bytes, 800, 0, 8000, 1);
+    assert(mono && u8 && lookup(mono)->data.frames == 2400 && lookup(u8)->data.frames == 4800);
+    assert(unload_clip(mono) && unload_clip(u8));
+    assert(group_control(1, 5, 1) && group_control(SOUND_GROUPS, 5, 64));
+    uint64_t loop = play(id, 1, 1, 1, 0, 1, 0, 4, SOUND_REJECT);
+    assert(loop && !play(id, 1, 1, 1, 0, 0, 0, 255, SOUND_LOWEST));
+    Uint64 stats[5];
+    assert(statistics(1, stats) && stats[0] == 64 && stats[1] == 1 && stats[2] == 1 &&
+           stats[3] == 1 && !stats[4]);
+    assert(group_control(1, 4, 1));
+    idle_at(SDL_GetTicks() + 6000);
+    assert(!stream && control(loop, 0, 0));
+    assert(group_control(1, 4, 0) && running);
+    SDL_Event removed = { .adevice = { .type = SDL_EVENT_AUDIO_DEVICE_REMOVED, .which = output_device } };
+    removed.adevice.recording = true;
+    assert(!audio_event(&removed) && running);
+    removed.adevice.recording = false;
+    assert(play(id, 2, 1, 0.125, 0, 0, 0, 0, SOUND_REJECT));
+    assert(!audio_event(&removed) && !running && !stream);
+    assert(control(loop, 0, 0) && sound_count(&mixer, SOUND_GROUPS) == 1);
+    idle_at(SDL_GetTicks() + 1);
+    assert(running && stream && control(loop, 0, 0));
+    assert(SDL_LockAudioStream(stream));
+    output_failed = true;
+    SDL_UnlockAudioStream(stream);
+    Uint64 now = SDL_GetTicks();
+    idle_at(now);
+    idle_at(now + 999);
+    assert(!stream);
+    idle_at(now + 1000);
+    assert(stream && running && control(loop, 0, 0));
+    assert(unload_clip(id) && !stream && !control(loop, 0, 0));
+    shutdown_engine();
+    puts("PASS owned PCM, resampling, invalid data, group pause, lost output and loop recovery");
+}
+
 int main(int argc, char **argv) {
-    assert(argc == 2);
+    assert(argc == 2 || (argc == 3 && !strcmp(argv[2], "--bench")));
     offline();
     limits();
     assert(SDL_SetHint(SDL_HINT_AUDIO_DRIVER, "dummy"));
     assert(SDL_Init(0));
+    pcm_and_recovery();
     for (int i = 0; i < 3; i++) {
         bindings = 0;
         init(NULL);
-        assert(bindings == 5 && !stream);
+        assert(bindings == 7 && !stream);
         assert(!load_clip("missing.wav") && !stream);
         uint64_t clip = load_clip(argv[1]);
         assert(clip && stream);
-        uint64_t loop = play(clip, 0, 1, 1.2, 0, 1, 20);
-        uint64_t click = play(clip, 1, 1, 1, 0, 0, 0);
+        uint64_t loop = play(clip, 0, 1, 1.2, 0, 1, 20, 0, SOUND_REJECT);
+        uint64_t click = play(clip, 1, 1, 1, 0, 0, 0, 0, SOUND_REJECT);
         assert(loop && click);
         idle_at(SDL_GetTicks() + 6000);
         assert(stream && running);
         active(false);
         assert(!stream && !running);
         assert(control(loop, 0, 0) && !control(click, 0, 0));
-        assert(!play(clip, 1, 1, 1, 0, 0, 0));
+        assert(!play(clip, 1, 1, 1, 0, 0, 0, 0, SOUND_REJECT));
         active(true);
         assert(control(loop, 1, 10));
         for (int wait = 0; wait < 100 && control(loop, 0, 0); wait++) SDL_Delay(10);
@@ -132,15 +190,22 @@ int main(int argc, char **argv) {
         idle_at(SDL_GetTicks() + 6000);
         assert(!stream);
         assert(!control(loop, 0, 0));
-        assert(play(clip, 1, 1, 1, 0, 1, 0));
+        assert(play(clip, 1, 1, 1, 0, 1, 0, 0, SOUND_REJECT));
         uint64_t other = load_clip(argv[1]);
         assert(other && unload_clip(other) && stream);
         assert(unload_clip(clip) && !unload_clip(clip));
         assert(!stream && !running && !SDL_WasInit(SDL_INIT_AUDIO));
-        assert(!play(clip, 0, 1, 1, 0, 0, 0));
+        assert(!play(clip, 0, 1, 1, 0, 0, 0, 0, SOUND_REJECT));
         shutdown_engine();
         shutdown_engine();
         assert(!stream && !SDL_WasInit(SDL_INIT_AUDIO));
+    }
+    if (argc == 3) {
+        mix_cost(1);
+        mix_cost(32);
+        mix_cost(128);
+        cue_latency(32);
+        cue_latency(128);
     }
     SDL_Quit();
     puts("PASS SDL callback, WAV conversion, foreground, idle close, reopen, stale handles and repeated shutdown");

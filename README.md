@@ -1,87 +1,109 @@
 # moi-sound
 
-Preload short WAV effects and mix overlapping voices, stereo panning, pitch, groups and fades.
+Preload short WAV or PCM effects and mix overlapping voices in [moi](https://github.com/moi-meta/moi). A bank chooses a variation for each successful play. Set voice limits and priorities to keep important sounds audible during a burst.
 
-**0.4.0** for moi 2.0.0 · [API reference](https://moi-meta.github.io/moi/v2.0.0/#moi-sound@0.4.0) · [Registry](https://moi-meta.github.io/moi-registry/?package=moi-sound@0.4.0) · [For moi 1.1](https://github.com/moi-meta/moi-sound/tree/v0.3.0)
+**0.5.0** · [Release](https://github.com/moi-meta/moi-sound/releases/tag/v0.5.0) · [Registry](https://moi-meta.github.io/moi-registry/?package=moi-sound@0.5.0) · [Previous version](https://github.com/moi-meta/moi-sound/tree/v0.4.0) · [MIT](LICENSE)
 
-Preload short WAV effects and play overlapping instances in [moi](https://github.com/moi-meta/moi). The public API deals in clips, voices and groups. The plugin uses the host’s existing SDL3 audio implementation. It adds no media player, codec bundle, extra permissions or background service.
-
-**Targets** Windows x64, Android ARM64, Android x86-64, Linux x64, macOS ARM64 and macOS x64
-
-The [editor metadata](moi-editor.json) ships with this version. Run `moi deps .` in your project to load it in VS Code and Zed.
+The package uses SDL3 and native plugin ABI 2 on Windows x64, Linux x64, macOS ARM64 and x64, and Android ARM64 and x86-64. It supports the moi 2.x series from 2.0.0-beta.1, including 2.0.0-rc.1. No package dependencies, extra permissions or background services are required. Use [moi-playback](https://github.com/moi-meta/moi-playback) or [moi-mpv](https://github.com/moi-meta/moi-mpv) for music and video.
 
 ## Use in a project
 
 Run from the directory containing `moi.json`.
 
 ```sh
-moi add moi-sound@0.4.0
+moi add moi-sound@0.5.0
+moi deps .
 ```
 
-For long music tracks and video, see [moi-playback](https://github.com/moi-meta/moi-playback). For a UI cue, place a WAV file in your app’s `assets/sounds/` directory. Load it once from the app thread.
+To upgrade an existing pin, run `moi update moi-sound@0.5.0`. Existing WAV calls need no changes. The default mixer still has 32 voices, 64 clip slots, 15 named groups plus the default group, and rejects new voices when full. Run `moi api list moi-sound` for local help. [Editor metadata](moi-editor.json) provides signatures and examples for VS Code and Zed.
+
+Place a short WAV at `assets/sounds/click.wav`. Load it once from the app thread. Trigger playback from an event or effect so a redraw cannot repeat the sound.
 
 ```scheme
 (import
-  moi
   moi-sound:sound)
 
-(def effects (sound/group 'effects))
+(def effects (sound/group :effects))
 (def click (sound/load "sounds/click.wav"))
 
 (defn confirm! []
-  (when click
-    (sound/play! click :group effects :volume 0.7 :pitch 1.1)))
-
-(defn quieter! []
-  (sound/volume! effects 0.4))
-
-(defn silence! []
-  (sound/mute! effects #t))
+  (and click (sound/play! click :group effects :volume 0.7 :pitch 1.1)))
 ```
 
-Each call to `play!` returns an independent voice. The same clip can be playing in many voices. For a sustained sound, retain its voice handle and stop it explicitly.
+Each successful call returns a distinct voice. Save a handle to stop or fade a loop. A failed load or playback returns `#f`. An invalid asset path, option or argument raises an error.
+
+## Prepare variations
+
+Prepare samples before the first cue. Keep recording edits, synthesis and cue names in the app. In this example the caller supplies two bytevectors of 32 kHz stereo float samples.
 
 ```scheme
-(def rain (sound/load "sounds/rain.wav"))
-(def ambience (and rain (sound/play! rain :loop #t :fade-in 400 :pan -0.2)))
-(when ambience (sound/fade-out! ambience 500))
+(defn load-impacts [soft hard]
+  (let* [a (sound/load-pcm soft :f32le 32000 2)
+      b (sound/load-pcm hard :f32le 32000 2)]
+    (if (and a b)
+      (cons (sound/bank (list a b) :random 42) (list a b))
+      (begin
+        (when a (sound/unload! a))
+        (when b (sound/unload! b))
+        #f))))
+
+(defn impact! [impacts pan]
+  (and impacts
+    (sound/play! (car impacts) :group effects :pan pan :priority 10 :replace :lowest-priority)))
+
+(defn release-impacts! [impacts]
+  (when impacts (for-each sound/unload! (cdr impacts))))
 ```
 
-## Operating limits
+- `(sound/load-pcm data format rate channels)` copies interleaved whole frames from a bytevector. Reuse the bytes immediately. Supported formats are unsigned `:u8`, signed little-endian `:s16le` and little-endian IEEE `:f32le`. Nonfinite floats and values outside −1 to 1 return `#f`. Use 8000–192000 Hz and 1 or 2 channels, left then right for stereo. Empty, partial or over-ten-second PCM buffers raise an error.
+- WAV and PCM share the same 64 slots. SDL converts each clip to 48 kHz stereo float on the application thread, about 384,000 bytes per second. The audio callback only mixes prepared samples. Keep the clips for cleanup and call `(sound/unload! clip)` on each. Unloading stops its voices immediately and frees its samples.
+- `(sound/bank clips)` or `(sound/bank clips :sequential)` cycles through 1–64 clips in list order. `(sound/bank clips :random seed)` uses an independent unsigned 32-bit seed. Equal seeds and clip order give equal sequences, including possible repeats. `(sound/next-clip bank)` previews the next choice. Rejected starts leave that choice unchanged.
+- Banks copy the order and borrow the clip handles. Keep the original clips loaded while using the bank. If the next handle was unloaded, playback returns `#f` until you rebuild the bank. Dropping a bank has no effect on clip lifetimes.
 
-The plugin uses ABI 2. Call it from the application thread. Launch sounds from an event or effect so redraws do not retrigger them.
+## Manage voices
 
-- `load` resolves a relative asset name, opens the output device on demand and decodes WAV data into memory. It returns a clip or `#f` for missing, invalid or unavailable audio. Keep clips short. The internal 48 kHz stereo float format occupies 384,000 bytes per second.
-- `play!` accepts `:volume` from 0 to 1, `:pan` from −1 (left) to 1 (right), `:pitch` from 0.125 to 8, `:loop` as a boolean, a named `:group` and `:fade-in` in whole milliseconds. Defaults are full volume, center, original speed, one pass, the default group and no fade. In Scheme source pass quoted symbols such as `'volume` for the option names. Pitch changes the speed and duration too.
-- There are 64 clip slots and 32 voices. When full, loading or playing returns `#f`. An unloaded clip or a backgrounded app cannot start a voice. Invalid paths and options raise an error.
-- `group` accepts a symbol and returns the same group for each name, up to 15 named groups. `volume!` adjusts an active voice or group. `mute!` silences a group without interrupting playback. Pass `#f` as the second argument to unmute.
-- `playing?` checks a voice. `stop!` ends it immediately. `fade-out!` ramps from its current gain and stops the voice. Both fade durations range from 0 to 60,000 ms. Playback controls return a boolean indicating success.
-- `unload!` stops all voices using a clip and releases its samples. Old handles cannot affect newly allocated voices. Backgrounding discards one-shots and pauses loops. Foregrounding resumes loops. Unloading the last clip or leaving the foreground closes the output device. After a quarter second of silence, the stream pauses. After five idle seconds the device closes. Samples stay decoded, so the next voice needs only to reopen the device. Shutdown releases all clips automatically.
+```scheme
+(sound/capacity! 64)
+(sound/limit! effects 12)
+(sound/pause! effects)
+(sound/pause! effects #f)
+(sound/stop! effects)
+(sound/voice-statistics effects)
+```
 
-See [Daybreak](https://github.com/moi-meta/moi/tree/main/examples/daybreak) for a working example.
+Set `capacity!` and `limit!` between 1 and 128. Both return `#f` without changes if shrinking would discard any active voice. A group's effective limit is the smaller of its configured ceiling (initially 128) and global capacity. Use `(sound/group name)` with a symbol to retrieve the same group each time.
 
-## Testing
+`play!` accepts a clip or bank and optional keyword pairs. Pass quoted symbols such as `'volume` in Scheme source.
 
-Use the testing toolkit from [moi 2.0.0](https://github.com/moi-meta/moi/blob/v2.0.0/docs/testing.md#testing-an-app). From a moi 2.0.0 checkout run `moi test --suite package-probe --source ../moi-sound`. Add a target and an SDK emulator serial for an Android install. The release probe uses a short original chime made with `scheme --script tests/tone.ss tests/probe/assets/tone.wav`.
+| Option | Default | Meaning |
+| --- | --- | --- |
+| `:group` | Default group | Named group from `sound/group` |
+| `:volume` | 1 | Gain from 0 to 1 |
+| `:pan` | 0 | −1 left to 1 right |
+| `:pitch` | 1 | Playback rate from 0.125 to 8, also changing duration |
+| `:loop` | `#f` | Repeat until stopped |
+| `:fade-in` | 0 | Whole milliseconds from 0 to 60000 |
+| `:priority` | 0 | Integer 0–255, higher is more important |
+| `:replace` | `:reject` | Admission policy when a limit is reached |
 
-For the deterministic mixer and device tests, compile `tests/audio.c` and `native/mixer.c` as C11 with the moi SDK’s `platforms/shared/include` and SDL3 headers. Link SDL3 and run the executable with `tests/probe/assets/tone.wav` as its argument. It uses the SDL dummy driver. These checks cover sample values and lifetimes. Acoustic latency depends on the device and audio route.
+At the group limit, only that group's voices can be replaced. If only global capacity is full, any group is eligible. Loops, paused voices and voices of higher priority than the incoming cue are always protected. `:reject` never replaces. `:oldest` takes the oldest eligible voice. `:lowest-priority` takes the least important eligible voice, breaking ties by age. With no candidate the call returns `#f`. Replacement invalidates the old handle immediately.
 
-## Public API
-
-Select a call for its parameters, return value, examples and source. For local help use `moi api list moi-sound`.
-
-### `moi-sound`
-
-`(import moi-sound:sound)`
-
-| Call | Purpose |
+| Call | Behavior |
 | --- | --- |
-| [`(sound/fade-out! instance ms)`](https://moi-meta.github.io/moi/v2.0.0/#moi-sound@0.4.0/fade-out!) | Fade one voice from its current gain and stop it. Use 0 to 60000 whole milliseconds. |
-| [`(sound/group name)`](https://moi-meta.github.io/moi/v2.0.0/#moi-sound@0.4.0/group) | Look up or create a group by symbol. Up to 15 named groups are available. |
-| [`(sound/load asset)`](https://moi-meta.github.io/moi/v2.0.0/#moi-sound@0.4.0/load) | Preload a short WAV relative to the app assets folder. Call once on the app thread before playback. |
-| [`(sound/mute! g)`<br>`(sound/mute! g enabled?)`](https://moi-meta.github.io/moi/v2.0.0/#moi-sound@0.4.0/mute!) | Mute a group without interrupting playback. Pass #f to unmute. |
-| [`(sound/play! sound options ...)`](https://moi-meta.github.io/moi/v2.0.0/#moi-sound@0.4.0/play!) | Start a voice on the app thread. Options are :volume (0–1), :pitch (0.125–8), :pan (−1 to 1), :loop, :group and :fade-in (milliseconds). |
-| [`(sound/playing? instance)`](https://moi-meta.github.io/moi/v2.0.0/#moi-sound@0.4.0/playing%3F) | Check whether this particular voice is still active. |
-| [`(sound/stop! instance)`](https://moi-meta.github.io/moi/v2.0.0/#moi-sound@0.4.0/stop!) | Stop one voice immediately. Other instances of the clip keep playing. |
-| [`(sound/unload! sound)`](https://moi-meta.github.io/moi/v2.0.0/#moi-sound@0.4.0/unload!) | Stop every instance of the clip and release the decoded samples. |
-| [`(sound/volume! target level)`](https://moi-meta.github.io/moi/v2.0.0/#moi-sound@0.4.0/volume!) | Set a voice or group gain from 0 (silent) to 1 (full). |
+| `(sound/playing? voice)` | Check whether a handle is still active, including while paused. |
+| `(sound/volume! target level)` | Set a voice or group gain from 0 to 1. |
+| `(sound/mute! group)` | Silence the group while time advances. Pass a second argument of `#f` to unmute. |
+| `(sound/pause! group)` | Freeze positions and fades and reject new starts. Pass `#f` to resume. |
+| `(sound/stop! target)` | Immediately stop one voice or all voices in a group, including loops. |
+| `(sound/fade-out! voice ms)` | Fade to silence and stop within 0–60000 whole milliseconds. |
+| `(sound/voice-statistics)` | Read mixer totals. Supply a group for its own counters. |
+
+Controls return a boolean indicating success. Statistics return an association list or `#f` if locking fails. `:capacity` is global, `:limit` is effective capacity and `:active` includes paused and muted voices. Since initialization, `:rejected` counts failed starts against the requesting group and `:replaced` counts evictions against the displaced group. Stops and natural completions do not count as evictions.
+
+## Lifetime and verification
+
+Call the API on the application thread. Backgrounding discards one-shots and suspends loops. SDL handles changes to the default route. A lost logical output or stream failure closes the output, discards one-shots and retries for surviving loops in the foreground. An explicitly paused group stays paused. The stream pauses after 250 ms without advancing voices and closes after five idle seconds. Unloading the last clip closes it immediately. Shutdown releases all clips.
+
+From a sibling moi SDK checkout run `./moi test --suite package-probe --source ../moi-sound`. Use `.\moi.cmd` on Windows. The [release probe](tests/probe/main.moi) checks legacy WAV calls, deterministic variations, overload, counters and slot limits. Supply an Android target and a disposable emulator serial to run on Android.
+
+Build [the native tests](tests/audio.c) from this repository with CMake, setting `MOI_ROOT` to the SDK checkout and `SDL3_DIR` to the directory containing SDL3Config.cmake. Run the resulting `audio` binary with `tests/probe/assets/tone.wav` and optionally `--bench` for [mixer cost and dummy-device latency](tests/measure.h). Release builds keep the test assertions enabled. These tests use no microphone or speakers.
